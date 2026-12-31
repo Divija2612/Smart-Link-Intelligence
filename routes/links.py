@@ -1838,16 +1838,25 @@ def update_link():
             return jsonify({"success": False, "message": "Password must be a string"}), 400
         if isinstance(password, str):
             password = password.strip()
-        
         # Verify ownership
         link = query_db(
-            "SELECT user_id, code, primary_url, behavior_rule, password_hash, preview_image FROM links WHERE id = ?",
+            "SELECT user_id, code, primary_url, returning_url, cta_url, behavior_rule, password_hash, preview_image FROM links WHERE id = ?",
             [link_id],
             one=True,
         )
         if not link or link["user_id"] != g.user["id"]:
             return jsonify({"success": False, "message": "Unauthorized"}), 403
 
+        # Preserve existing optional URLs when fields are omitted.
+        if "returning_url" not in data:
+            returning_url = (link["returning_url"] or "").strip()
+
+        if "cta_url" not in data:
+            cta_url = (link["cta_url"] or "").strip()
+
+        # Fall back to primary URL when optional URLs are blank.
+        returning_url = returning_url or primary_url
+        cta_url = cta_url or primary_url
         app_hosts = get_request_app_hosts()
         for field_label, candidate_url in (
             ("Primary URL", primary_url),

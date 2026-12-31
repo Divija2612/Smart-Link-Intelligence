@@ -45,7 +45,104 @@ ANDROID_TABLET = (
     "Mozilla/5.0 (Linux; Android 13; SM-X700) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Tablet"
 )
+class DecideTargetTests(unittest.TestCase):
+    def setUp(self):
+        self.link = {
+            "primary_url": "https://primary.example.com",
+            "returning_url": "https://returning.example.com",
+            "cta_url": "https://cta.example.com",
+            "behavior_rule": "standard",
+        }
 
+    def test_standard_rule_falls_back_for_empty_optional_urls(self):
+        for value in ("", None, "   "):
+            with self.subTest(value=value):
+                self.link["returning_url"] = value
+                self.link["cta_url"] = value
+
+                self.assertEqual(
+                    utils.decide_target(self.link, "Interested", 2),
+                    self.link["primary_url"],
+                )
+                self.assertEqual(
+                    utils.decide_target(self.link, "Highly engaged", 3),
+                    self.link["primary_url"],
+                )
+
+    def test_progression_rule_falls_back_for_empty_optional_urls(self):
+        self.link["behavior_rule"] = "progression"
+        now = datetime(2026, 1, 10, 12, 0, 0)
+
+        for value in ("", None, "   "):
+            self.link["returning_url"] = value
+            self.link["cta_url"] = value
+
+            for count in (1, 2, 3, 4):
+                with self.subTest(value=value, count=count):
+                    visits = [
+                        {"ts": (now - timedelta(hours=h)).isoformat()}
+                        for h in range(1, count)
+                    ]
+
+                    with patch.object(
+                        utils, "query_db",
+                        return_value={"c": count - 1}
+                    ):
+                        behavior, session_count = utils.classify_behavior(
+                            1, "sess", visits, now,
+                            include_current=True
+                        )
+
+                    self.assertEqual(
+                        utils.decide_target(
+                            self.link, behavior, session_count
+                        ),
+                        self.link["primary_url"],
+                    )
+
+    def test_standard_rule_preserves_custom_urls(self):
+        self.assertEqual(
+            utils.decide_target(self.link, "Interested", 2),
+            self.link["returning_url"],
+        )
+        self.assertEqual(
+            utils.decide_target(self.link, "Highly engaged", 3),
+            self.link["cta_url"],
+        )
+
+    def test_progression_rule_preserves_custom_urls(self):
+        self.link["behavior_rule"] = "progression"
+        now = datetime(2026, 1, 10, 12, 0, 0)
+
+        for count, expected_behavior, field in (
+            (1, "Curious", "primary_url"),
+            (2, "Interested", "returning_url"),
+            (3, "Highly engaged", "cta_url"),
+            (4, "Highly engaged", "cta_url"),
+        ):
+            with self.subTest(count=count):
+                visits = [
+                    {"ts": (now - timedelta(hours=h)).isoformat()}
+                    for h in range(1, count)
+                ]
+
+                with patch.object(
+                    utils, "query_db",
+                    return_value={"c": count - 1}
+                ):
+                    behavior, session_count = utils.classify_behavior(
+                        1, "sess", visits, now,
+                        include_current=True
+                    )
+
+                self.assertEqual(behavior, expected_behavior)
+                self.assertEqual(session_count, count)
+                self.assertEqual(
+                    utils.decide_target(
+                        self.link, behavior, session_count
+                    ),
+                    self.link[field],
+                )
 
 class DetectDeviceTests(unittest.TestCase):
     def test_desktop_user_agents(self):

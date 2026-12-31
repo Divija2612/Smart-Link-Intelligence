@@ -689,15 +689,17 @@ def detect_suspicious(visits, now: datetime, ip_hash: str = None, rules: dict = 
     
     return False
 
-
 def decide_target(link, behavior: str, session_count: int) -> str:
     """Decide target URL based on classified behavior and rule thresholds."""
-    if behavior == "Highly engaged":
-        return link["cta_url"]
-    if behavior == "Interested":
-        return link["returning_url"]
-    return link["primary_url"]
+    primary_url = link["primary_url"]
+    returning_url = (link["returning_url"] or "").strip() or primary_url
+    cta_url = (link["cta_url"] or "").strip() or primary_url
 
+    if behavior == "Highly engaged":
+        return cta_url
+    if behavior == "Interested":
+        return returning_url
+    return primary_url
 
 def evaluate_state_with_reason(
     link_id: int, now: datetime, rules: dict = None

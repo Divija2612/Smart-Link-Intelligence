@@ -268,9 +268,76 @@ class UpdateLinkValidationTests(unittest.TestCase):
         self.assertTrue(body.get("success"))
         self.assertEqual(
             self._get_link_urls(self.alice_link_id),
-            ("https://alice-str.example.com", "", "", "standard"),
+            (
+                "https://alice-str.example.com",
+                "https://alice-str.example.com",
+                "https://alice-str.example.com",
+                "standard",
+            ),
         )
 
+    def test_omitted_optional_urls_preserve_existing_values(self):
+        self._login_as(self.alice_id, "alice")
+
+        resp = self.client.post(
+            "/update-link",
+            json={
+                "id": self.alice_link_id,
+                "primary_url": "https://new.example.com",
+            },
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json().get("success"))
+        self.assertEqual(
+            self._get_link_urls(self.alice_link_id),
+            (
+                "https://new.example.com",
+                "https://alice-ret.example.com",
+                "https://alice-cta.example.com",
+                "standard",
+            ),
+        )
+
+    def test_whitespace_optional_urls_fall_back_to_primary(self):
+        self._login_as(self.alice_id, "alice")
+        primary = "https://new.example.com"
+
+        resp = self.client.post(
+            "/update-link",
+            json={
+                "id": self.alice_link_id,
+                "primary_url": primary,
+                "returning_url": "   ",
+                "cta_url": "   ",
+            },
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json().get("success"))
+        self.assertEqual(
+            self._get_link_urls(self.alice_link_id),
+            (primary, primary, primary, "standard"),
+        )
+
+    def test_omitted_empty_optional_urls_fall_back_to_primary(self):
+        self._login_as(self.bob_id, "bob")
+        primary = "https://bob-new.example.com"
+
+        resp = self.client.post(
+            "/update-link",
+            json={
+                "id": self.bob_link_id,
+                "primary_url": primary,
+            },
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.get_json().get("success"))
+        self.assertEqual(
+            self._get_link_urls(self.bob_link_id),
+            (primary, primary, primary, "standard"),
+        )
     def test_updating_another_users_link_returns_403_and_does_not_modify(self):
         self._login_as(self.alice_id, "alice")
 
